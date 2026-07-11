@@ -1,0 +1,1259 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>킨볼 스코어보드</title>
+<style>
+  @import url('https://fonts.googleapis.com/css2?family=Black+Han+Sans&family=Noto+Sans+KR:wght@400;700&family=Share+Tech+Mono&display=swap');
+
+  :root {
+    --pink:   #E83E8C;
+    --gray-c: #adb5bd;
+    --bg: #0d0d0d;
+    --panel: #1a1a1a;
+    --border: #2e2e2e;
+    --text: #f0f0f0;
+    --muted: #888;
+    --accent: #f5c400;
+  }
+
+  * { margin:0; padding:0; box-sizing:border-box; }
+
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font-family: 'Noto Sans KR', sans-serif;
+    min-height: 100vh;
+    display: flex;
+    flex-direction: column;
+    overflow-x: hidden;
+  }
+
+  /* ── HEADER ── */
+  header {
+    background: var(--panel);
+    border-bottom: 2px solid var(--border);
+    padding: 10px 20px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    flex-wrap: wrap;
+  }
+  .logo {
+    font-family: 'Black Han Sans', sans-serif;
+    font-size: 1.3rem;
+    letter-spacing: 2px;
+    color: var(--accent);
+  }
+  .logo span { color: var(--text); }
+
+  /* 모드 토글 */
+  .mode-toggle {
+    display: flex;
+    gap: 4px;
+    background: var(--border);
+    border-radius: 8px;
+    padding: 3px;
+  }
+  .mode-btn {
+    padding: 5px 14px;
+    border-radius: 6px;
+    border: none;
+    background: transparent;
+    color: var(--muted);
+    font-family: 'Noto Sans KR', sans-serif;
+    font-size: 0.8rem;
+    font-weight: 700;
+    cursor: pointer;
+    transition: all 0.2s;
+  }
+  .mode-btn.active {
+    background: var(--accent);
+    color: #000;
+  }
+
+  /* 팀 제외 CSS */
+  .team-card.excluded {
+    opacity: 0.38;
+    filter: grayscale(0.6);
+  }
+  /* 제외된 카드 내부 이벤트 버튼·점수 버튼은 비활성 */
+  .team-card.excluded .event-btns,
+  .team-card.excluded .manual-row,
+  .team-card.excluded .score-panel {
+    pointer-events: none;
+  }
+  /* 복귀 버튼은 항상 클릭 가능 */
+  .team-card.excluded .exclude-btn {
+    pointer-events: auto;
+    opacity: 1;
+  }
+  .exclude-btn {
+    width: 100%;
+    padding: 5px 8px;
+    border-radius: 6px;
+    border: 1.5px dashed #ccc;
+    background: transparent;
+    color: #888;
+    font-family: 'Noto Sans KR', sans-serif;
+    font-size: 0.7rem;
+    font-weight: 700;
+    cursor: pointer;
+    transition: all 0.15s;
+  }
+  .exclude-btn:hover { border-color: #f87171; color: #c0392b; background: #fdecea; }
+  .exclude-btn.excluded-state {
+    border-color: #f87171;
+    color: #c0392b;
+    background: #fdecea;
+  }
+
+  .set-bar {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    font-family: 'Share Tech Mono', monospace;
+    font-size: 0.85rem;
+    color: var(--muted);
+  }
+  .set-dots { display:flex; gap:5px; }
+  .set-dot {
+    width:13px; height:13px;
+    border-radius:50%;
+    background: var(--border);
+    border: 2px solid var(--muted);
+    transition: all 0.3s;
+  }
+  .set-dot.done   { background: var(--accent); border-color: var(--accent); }
+  .set-dot.active { background: transparent; border-color: var(--accent); box-shadow: 0 0 6px var(--accent); }
+  .set-label { color: var(--text); }
+
+  /* ── TIMER ── */
+  .timer-wrap {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    padding: 14px 0 6px;
+    gap: 8px;
+  }
+  .timer-display {
+    font-family: 'Share Tech Mono', monospace;
+    font-size: clamp(3rem, 9vw, 5.5rem);
+    color: var(--accent);
+    letter-spacing: 4px;
+    line-height: 1;
+    text-shadow: 0 0 20px rgba(245,196,0,0.4);
+    transition: color 0.3s, opacity 0.3s;
+  }
+  .timer-display.danger { color: #ff4444; text-shadow: 0 0 20px rgba(255,68,68,0.5); }
+  .timer-display.paused { opacity: 0.55; }
+
+  .timer-controls {
+    display: flex;
+    gap: 7px;
+    align-items: center;
+    flex-wrap: wrap;
+    justify-content: center;
+  }
+  .preset-btn {
+    padding: 5px 13px;
+    border-radius: 20px;
+    border: 1.5px solid var(--border);
+    background: transparent;
+    color: var(--muted);
+    font-size: 0.78rem;
+    cursor: pointer;
+    transition: all 0.15s;
+    font-family: 'Noto Sans KR', sans-serif;
+  }
+  .preset-btn:hover, .preset-btn.on { border-color: var(--accent); color: var(--accent); }
+
+  .custom-time-row { display:flex; gap:5px; align-items:center; }
+  .custom-time-row input {
+    width: 50px;
+    background: var(--border);
+    border: 1px solid #444;
+    border-radius: 4px;
+    color: var(--text);
+    font-family: 'Share Tech Mono', monospace;
+    font-size: 0.88rem;
+    text-align: center;
+    padding: 4px 5px;
+  }
+  .custom-time-row input:focus { outline:none; border-color: var(--accent); }
+
+  .btn {
+    padding: 7px 16px;
+    border: none;
+    border-radius: 6px;
+    cursor: pointer;
+    font-family: 'Noto Sans KR', sans-serif;
+    font-size: 0.82rem;
+    font-weight: 700;
+    transition: all 0.15s;
+  }
+  .btn:active { transform: scale(0.95); }
+  .btn-accent  { background: var(--accent); color:#000; }
+  .btn-accent:hover { background:#ffd833; }
+  .btn-danger  { background:#c0392b; color:#fff; }
+  .btn-danger:hover { background:#e74c3c; }
+  .btn-muted   { background: var(--border); color: var(--muted); }
+  .btn-muted:hover { background:#3a3a3a; color: var(--text); }
+  .btn-outline { background:transparent; border:1.5px solid var(--border); color: var(--muted); }
+  .btn-outline:hover { border-color: var(--text); color: var(--text); }
+
+  /* ── SCOREBOARD ── */
+  .scoreboard {
+    flex: 1;
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 10px;
+    padding: 10px 14px 6px;
+  }
+
+  .team-card {
+    border-radius: 14px;
+    border: 3px solid #ddd;
+    background: #f4f4f4;
+    display: flex;
+    flex-direction: column;
+    align-items: stretch;
+    gap: 0;
+    transition: border-color 0.3s, box-shadow 0.3s;
+    position: relative;
+    overflow: hidden;
+  }
+
+  .team-card.leader {
+    box-shadow: 0 0 22px rgba(245,196,0,0.45);
+    border-color: var(--accent);
+  }
+
+  /* 상단 점수판 영역 - 흰 배경 */
+  .score-panel {
+    background: #ffffff;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    padding: 12px 8px 0;
+    gap: 4px;
+  }
+
+  /* 하단 컬러 띠 - 점수 바로 아래 */
+  .team-color-bar {
+    width: 100%;
+    height: 22px;
+    flex-shrink: 0;
+  }
+  .team-card.pink  .team-color-bar { background: var(--pink); }
+  .team-card.gray  .team-color-bar { background: var(--gray-c); }
+  .team-card.black .team-color-bar { background: #333; }
+
+  /* 하단 컨트롤 영역 */
+  .control-panel {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    padding: 8px 8px 10px;
+    gap: 6px;
+  }
+
+  .team-badge { display: none; }
+
+  .team-name {
+    font-family: 'Black Han Sans', sans-serif;
+    font-size: 1rem;
+    letter-spacing: 1px;
+    color: #111;
+  }
+
+  /* BIG SCORE */
+  .score-display {
+    font-family: 'Share Tech Mono', monospace;
+    font-size: clamp(3.5rem, 10vw, 6rem);
+    line-height: 1;
+    font-weight: 700;
+    letter-spacing: -2px;
+    color: #111;
+  }
+
+  /* 점수 직접조정 */
+  .manual-row {
+    display: flex;
+    gap: 6px;
+    align-items: center;
+  }
+  .manual-btn {
+    width: 28px; height: 28px;
+    border-radius: 50%;
+    border: 1px solid #444;
+    font-size: 1rem;
+    font-weight: 700;
+    cursor: pointer;
+    transition: all 0.15s;
+    display: flex; align-items: center; justify-content: center;
+    line-height: 1;
+  }
+  .manual-btn:active { transform: scale(0.9); }
+  .manual-btn.plus  { background:#e6f4ea; color:#1a7a3a; border-color:#b2dfca; }
+  .manual-btn.plus:hover  { background:#c8ebd5; }
+  .manual-btn.minus { background:#fdecea; color:#c0392b; border-color:#f5c0bb; }
+  .manual-btn.minus:hover { background:#fad4d1; }
+  .manual-label { font-size:0.62rem; color:#888; }
+
+  /* ── 상황별 3버튼 ── */
+  .event-btns {
+    display: flex;
+    flex-direction: column;
+    gap: 5px;
+    width: 100%;
+    padding: 4px 0;
+    border-top: 1px solid #e0e0e0;
+    border-bottom: 1px solid #e0e0e0;
+  }
+  .event-btn {
+    width: 100%;
+    padding: 7px 6px;
+    border-radius: 8px;
+    border: none;
+    cursor: pointer;
+    font-family: 'Noto Sans KR', sans-serif;
+    font-size: 0.72rem;
+    font-weight: 700;
+    display: flex;
+    align-items: center;
+    gap: 5px;
+    transition: all 0.15s;
+    line-height: 1.2;
+  }
+  .event-btn:active { transform: scale(0.97); }
+
+  /* 공격 당함 */
+  .event-btn.attack-in {
+    background: #e8f5e9;
+    color: #1b5e20;
+    border: 1px solid #c8e6c9;
+  }
+  .event-btn.attack-in:hover { background: #c8e6c9; }
+
+  /* 공격 실패 */
+  .event-btn.attack-fail {
+    background: #ede7f6;
+    color: #311b92;
+    border: 1px solid #d1c4e9;
+  }
+  .event-btn.attack-fail:hover { background: #d1c4e9; }
+
+  /* 파울 */
+  .event-btn.foul {
+    background: #fdecea;
+    color: #b71c1c;
+    border: 1px solid #ffcdd2;
+  }
+  .event-btn.foul:hover { background: #ffcdd2; }
+
+  .event-icon { font-size: 0.9rem; flex-shrink:0; }
+  .event-text { display:flex; flex-direction:column; gap:1px; }
+  .event-text .e-title { font-size:0.72rem; }
+  .event-text .e-sub   { font-size:0.6rem; opacity:0.7; font-weight:400; }
+
+  /* FOUL COUNTER */
+  .foul-row {
+    display: flex;
+    align-items: center;
+    gap: 5px;
+    font-size: 0.72rem;
+    color: #666;
+  }
+  .foul-count {
+    font-family: 'Share Tech Mono', monospace;
+    color: #c0392b;
+    font-size: 0.88rem;
+    min-width: 14px;
+    text-align: center;
+  }
+
+  /* SET HISTORY */
+  .set-history {
+    display: flex;
+    gap: 3px;
+    flex-wrap: wrap;
+    justify-content: center;
+    min-height: 18px;
+  }
+  .set-chip {
+    font-family: 'Share Tech Mono', monospace;
+    font-size: 0.65rem;
+    padding: 1px 6px;
+    border-radius: 20px;
+    background: #e8e8e8;
+    color: #555;
+  }
+  .set-chip.win { background: var(--accent); color:#000; }
+
+  /* ── BOTTOM BAR ── */
+  .bottom-bar {
+    background: var(--panel);
+    border-top: 2px solid var(--border);
+    padding: 9px 18px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    flex-wrap: wrap;
+  }
+  .set-controls {
+    display:flex; align-items:center; gap:7px;
+    font-size:0.8rem; color: var(--muted);
+  }
+  .set-num-input {
+    width:40px;
+    background: var(--border);
+    border:1px solid #444;
+    border-radius:4px;
+    color: var(--text);
+    font-family:'Share Tech Mono',monospace;
+    font-size:0.88rem;
+    text-align:center;
+    padding:3px;
+  }
+  .set-num-input:focus { outline:none; border-color: var(--accent); }
+  .action-btns { display:flex; gap:7px; }
+
+  /* ── TOAST ── */
+  .toast {
+    position: fixed;
+    bottom: 70px;
+    left: 50%;
+    transform: translateX(-50%) translateY(20px);
+    background: #222;
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 9px 18px;
+    font-size: 0.82rem;
+    color: var(--text);
+    opacity: 0;
+    transition: all 0.3s;
+    pointer-events: none;
+    white-space: nowrap;
+    z-index: 200;
+  }
+  .toast.show { opacity:1; transform: translateX(-50%) translateY(0); }
+  .toast .t-icon { margin-right:5px; }
+
+  /* ── MODAL ── */
+  .modal-overlay {
+    display:none;
+    position:fixed; inset:0;
+    background:rgba(0,0,0,0.78);
+    z-index:100;
+    align-items:center;
+    justify-content:center;
+  }
+  .modal-overlay.show { display:flex; }
+  .modal {
+    background: var(--panel);
+    border: 2px solid var(--border);
+    border-radius: 16px;
+    padding: 26px 30px;
+    min-width: 270px;
+    text-align: center;
+  }
+  .modal h2 {
+    font-family:'Black Han Sans',sans-serif;
+    font-size:1.3rem;
+    color: var(--accent);
+    margin-bottom:12px;
+  }
+  .result-row {
+    display:flex;
+    justify-content:center;
+    gap:16px;
+    margin:12px 0;
+  }
+  .result-item { display:flex; flex-direction:column; align-items:center; gap:3px; }
+  .result-item .r-name { font-size:0.78rem; color: var(--muted); }
+  .result-item .r-score {
+    font-family:'Share Tech Mono',monospace;
+    font-size:1.9rem;
+    font-weight:700;
+  }
+  .result-item.r-pink  .r-score { color: var(--pink); }
+  .result-item.r-gray  .r-score { color:#ccc; }
+  .result-item.r-black .r-score { color:#aaa; }
+  .result-item .r-rank { font-size:0.73rem; color: var(--accent); font-weight:700; }
+  .modal-btns { display:flex; gap:8px; justify-content:center; margin-top:16px; }
+
+  /* WINNER FLASH */
+  @keyframes winFlash {
+    0%,100% { box-shadow:0 0 18px rgba(245,196,0,0.18); }
+    50%      { box-shadow:0 0 40px rgba(245,196,0,0.55); }
+  }
+  .team-card.winner { animation: winFlash 1s infinite; }
+
+  @media(max-width:540px){
+    .scoreboard { gap:5px; padding:6px; }
+    .score-display { font-size:3rem; }
+    .event-btn { font-size:0.65rem; padding:6px 4px; }
+    .timer-display { font-size:2.8rem; }
+  }
+</style>
+</head>
+<body>
+
+<!-- HEADER -->
+<header>
+  <div class="logo">KIN<span>BALL</span> <span style="font-size:0.72rem;color:var(--muted);font-family:'Noto Sans KR';">스코어보드</span></div>
+
+  <!-- 모드 토글 -->
+  <div class="mode-toggle">
+    <button class="mode-btn active" id="modeTimeBtn" onclick="setMode('time')">⏱ 시간 모드</button>
+    <button class="mode-btn" id="modeScoreBtn" onclick="setMode('score')">🏆 점수 모드</button>
+  </div>
+
+  <div class="set-bar">
+    <span>세트</span>
+    <div class="set-dots" id="setDots"></div>
+    <span class="set-label" id="setLabel">1 / 3</span>
+  </div>
+</header>
+
+<!-- TIMER -->
+<div class="timer-wrap" id="timerWrap">
+  <div class="timer-display" id="timerDisplay">07:00</div>
+  <div class="timer-controls">
+    <button class="preset-btn on" onclick="setPreset(7,this)">7분</button>
+    <button class="preset-btn" onclick="setPreset(15,this)">15분</button>
+    <div class="custom-time-row">
+      <input type="number" id="customMin" min="1" max="99" value="7" placeholder="분">
+      <span style="color:var(--muted);font-size:0.78rem;">분</span>
+      <button class="preset-btn" onclick="setCustom()">직접입력</button>
+    </div>
+    <button class="btn btn-accent" id="timerToggleBtn" onclick="toggleTimer()">▶ 시작</button>
+    <button class="btn btn-muted" onclick="resetTimer()">↺ 리셋</button>
+  </div>
+</div>
+
+<!-- SCOREBOARD -->
+<div class="scoreboard">
+
+  <!-- PINK -->
+  <div class="team-card pink" id="card-pink">
+    <div class="score-panel">
+      <div class="team-badge"></div>
+      <div class="team-name">PINK</div>
+      <div class="score-display" id="score-pink">0</div>
+    </div>
+    <div class="team-color-bar"></div>
+    <div class="control-panel">
+      <div class="manual-row">
+        <button class="manual-btn minus" onclick="adjustScore('pink',-1)">−</button>
+        <span class="manual-label">직접조정</span>
+        <button class="manual-btn plus"  onclick="adjustScore('pink', 1)">＋</button>
+      </div>
+      <div class="event-btns">
+        <button class="event-btn attack-in" onclick="eventScore('pink','attack-in')">
+          <span class="event-icon">🎯</span>
+          <div class="event-text">
+            <span class="e-title">공격 당함 (수비 실패)</span>
+            <span class="e-sub">GRAY · BLACK +1점</span>
+          </div>
+        </button>
+        <button class="event-btn attack-fail" onclick="eventScore('pink','attack-fail')">
+          <span class="event-icon">❌</span>
+          <div class="event-text">
+            <span class="e-title">공격 실패 (파울 등)</span>
+            <span class="e-sub">GRAY · BLACK +1점</span>
+          </div>
+        </button>
+        <button class="event-btn foul" onclick="eventScore('pink','foul')">
+          <span class="event-icon">🚨</span>
+          <div class="event-text">
+            <span class="e-title">파울</span>
+            <span class="e-sub">파울+1 · GRAY · BLACK +1점</span>
+          </div>
+        </button>
+      </div>
+      <div class="foul-row">🚨 파울 <span class="foul-count" id="foul-pink">0</span></div>
+      <div class="set-history" id="history-pink"></div>
+      <button class="exclude-btn" id="exclude-pink" onclick="toggleExclude('pink')">⛔ 팀 제외</button>
+    </div>
+  </div>
+
+  <!-- GRAY -->
+  <div class="team-card gray" id="card-gray">
+    <div class="score-panel">
+      <div class="team-badge"></div>
+      <div class="team-name">GRAY</div>
+      <div class="score-display" id="score-gray">0</div>
+    </div>
+    <div class="team-color-bar"></div>
+    <div class="control-panel">
+      <div class="manual-row">
+        <button class="manual-btn minus" onclick="adjustScore('gray',-1)">−</button>
+        <span class="manual-label">직접조정</span>
+        <button class="manual-btn plus"  onclick="adjustScore('gray', 1)">＋</button>
+      </div>
+      <div class="event-btns">
+        <button class="event-btn attack-in" onclick="eventScore('gray','attack-in')">
+          <span class="event-icon">🎯</span>
+          <div class="event-text">
+            <span class="e-title">공격 당함 (수비 실패)</span>
+            <span class="e-sub">PINK · BLACK +1점</span>
+          </div>
+        </button>
+        <button class="event-btn attack-fail" onclick="eventScore('gray','attack-fail')">
+          <span class="event-icon">❌</span>
+          <div class="event-text">
+            <span class="e-title">공격 실패 (파울 등)</span>
+            <span class="e-sub">PINK · BLACK +1점</span>
+          </div>
+        </button>
+        <button class="event-btn foul" onclick="eventScore('gray','foul')">
+          <span class="event-icon">🚨</span>
+          <div class="event-text">
+            <span class="e-title">파울</span>
+            <span class="e-sub">파울+1 · PINK · BLACK +1점</span>
+          </div>
+        </button>
+      </div>
+      <div class="foul-row">🚨 파울 <span class="foul-count" id="foul-gray">0</span></div>
+      <div class="set-history" id="history-gray"></div>
+      <button class="exclude-btn" id="exclude-gray" onclick="toggleExclude('gray')">⛔ 팀 제외</button>
+    </div>
+  </div>
+
+  <!-- BLACK -->
+  <div class="team-card black" id="card-black">
+    <div class="score-panel">
+      <div class="team-badge"></div>
+      <div class="team-name">BLACK</div>
+      <div class="score-display" id="score-black">0</div>
+    </div>
+    <div class="team-color-bar"></div>
+    <div class="control-panel">
+      <div class="manual-row">
+        <button class="manual-btn minus" onclick="adjustScore('black',-1)">−</button>
+        <span class="manual-label">직접조정</span>
+        <button class="manual-btn plus"  onclick="adjustScore('black', 1)">＋</button>
+      </div>
+      <div class="event-btns">
+        <button class="event-btn attack-in" onclick="eventScore('black','attack-in')">
+          <span class="event-icon">🎯</span>
+          <div class="event-text">
+            <span class="e-title">공격 당함 (수비 실패)</span>
+            <span class="e-sub">PINK · GRAY +1점</span>
+          </div>
+        </button>
+        <button class="event-btn attack-fail" onclick="eventScore('black','attack-fail')">
+          <span class="event-icon">❌</span>
+          <div class="event-text">
+            <span class="e-title">공격 실패 (파울 등)</span>
+            <span class="e-sub">PINK · GRAY +1점</span>
+          </div>
+        </button>
+        <button class="event-btn foul" onclick="eventScore('black','foul')">
+          <span class="event-icon">🚨</span>
+          <div class="event-text">
+            <span class="e-title">파울</span>
+            <span class="e-sub">파울+1 · PINK · GRAY +1점</span>
+          </div>
+        </button>
+      </div>
+      <div class="foul-row">🚨 파울 <span class="foul-count" id="foul-black">0</span></div>
+      <div class="set-history" id="history-black"></div>
+      <button class="exclude-btn" id="exclude-black" onclick="toggleExclude('black')">⛔ 팀 제외</button>
+    </div>
+  </div>
+
+</div>
+
+<!-- BOTTOM BAR -->
+<div class="bottom-bar">
+  <div class="set-controls">
+    <span>총 세트</span>
+    <input type="number" class="set-num-input" id="totalSetsInput" value="3" min="1" max="9" onchange="updateTotalSets()">
+    <span>세트</span>
+    <!-- 점수 모드 전용 설정 (기본 숨김) -->
+    <span id="scoreSettingsWrap" style="display:none; align-items:center; gap:6px; margin-left:10px;">
+      <span>🏆 승리</span>
+      <input type="number" class="set-num-input" id="winScoreInput" value="13" min="1" max="99" onchange="updateWinScore()">
+      <span>점</span>
+      <span style="margin-left:8px;">🔔 자유호명</span>
+      <input type="number" class="set-num-input" id="freeCallInput" value="10" min="1" max="99" onchange="updateFreeCallScore()">
+      <span>점</span>
+    </span>
+  </div>
+  <div class="action-btns">
+    <button class="btn btn-accent" onclick="endSet()">다음 세트 →</button>
+    <button class="btn btn-danger" onclick="confirmReset()">초기화</button>
+  </div>
+</div>
+
+<!-- TOAST -->
+<div class="toast" id="toast"></div>
+
+<!-- SET WIN MODAL (선취 승리) -->
+<div class="modal-overlay" id="setWinModal">
+  <div class="modal">
+    <h2 id="setWinTitle">🎉 세트 승리!</h2>
+    <p id="setWinDesc" style="color:#ccc;font-size:0.9rem;margin-bottom:12px;"></p>
+    <div class="result-row">
+      <div class="result-item r-pink">
+        <div class="r-name">PINK</div>
+        <div class="r-score" id="sw-pink">0</div>
+        <div class="r-rank" id="swr-pink"></div>
+      </div>
+      <div class="result-item r-gray">
+        <div class="r-name">GRAY</div>
+        <div class="r-score" id="sw-gray">0</div>
+        <div class="r-rank" id="swr-gray"></div>
+      </div>
+      <div class="result-item r-black">
+        <div class="r-name">BLACK</div>
+        <div class="r-score" id="sw-black">0</div>
+        <div class="r-rank" id="swr-black"></div>
+      </div>
+    </div>
+    <div class="modal-btns">
+      <button class="btn btn-muted" onclick="closeModal('setWinModal')">취소 (계속)</button>
+      <button class="btn btn-accent" id="setWinConfirmBtn" onclick="confirmSetWin()">다음 세트 시작</button>
+    </div>
+  </div>
+</div>
+
+<!-- SET END MODAL -->
+<div class="modal-overlay" id="setModal">
+  <div class="modal">
+    <h2 id="modalTitle">세트 종료</h2>
+    <div class="result-row">
+      <div class="result-item r-pink">
+        <div class="r-name">PINK</div>
+        <div class="r-score" id="m-pink">0</div>
+        <div class="r-rank" id="mr-pink"></div>
+      </div>
+      <div class="result-item r-gray">
+        <div class="r-name">GRAY</div>
+        <div class="r-score" id="m-gray">0</div>
+        <div class="r-rank" id="mr-gray"></div>
+      </div>
+      <div class="result-item r-black">
+        <div class="r-name">BLACK</div>
+        <div class="r-score" id="m-black">0</div>
+        <div class="r-rank" id="mr-black"></div>
+      </div>
+    </div>
+    <div class="modal-btns">
+      <button class="btn btn-muted" onclick="closeModal('setModal')">취소</button>
+      <button class="btn btn-accent" id="modalConfirmBtn" onclick="confirmSetEnd()">다음 세트 시작</button>
+    </div>
+  </div>
+</div>
+
+<!-- GAME END MODAL -->
+<div class="modal-overlay" id="gameModal">
+  <div class="modal" style="min-width:320px; max-width:420px;">
+    <h2>🏆 경기 종료</h2>
+    <p style="color:var(--muted);font-size:0.82rem;margin-bottom:6px;">세트 총 누적 점수</p>
+    <div class="result-row">
+      <div class="result-item r-pink">
+        <div class="r-name">PINK</div>
+        <div class="r-score" id="gm-pink">0</div>
+        <div class="r-rank" id="gr-pink"></div>
+      </div>
+      <div class="result-item r-gray">
+        <div class="r-name">GRAY</div>
+        <div class="r-score" id="gm-gray">0</div>
+        <div class="r-rank" id="gr-gray"></div>
+      </div>
+      <div class="result-item r-black">
+        <div class="r-name">BLACK</div>
+        <div class="r-score" id="gm-black">0</div>
+        <div class="r-rank" id="gr-black"></div>
+      </div>
+    </div>
+
+    <!-- 세트별 상세 결과 테이블 -->
+    <div id="resultTableWrap" style="margin:12px 0; overflow-x:auto;"></div>
+
+    <p style="color:var(--muted);font-size:0.75rem;margin-bottom:8px;">📥 결과 내보내기</p>
+    <div style="display:flex;gap:6px;justify-content:center;flex-wrap:wrap;margin-bottom:14px;">
+      <button class="btn btn-outline" onclick="exportExcel()" style="font-size:0.75rem;padding:6px 12px;">📊 엑셀</button>
+      <button class="btn btn-outline" onclick="exportPDF()"   style="font-size:0.75rem;padding:6px 12px;">📄 PDF</button>
+      <button class="btn btn-outline" onclick="exportImage()" style="font-size:0.75rem;padding:6px 12px;">🖼️ 이미지</button>
+    </div>
+
+    <div class="modal-btns">
+      <button class="btn btn-danger" onclick="fullReset()">처음부터 다시</button>
+    </div>
+  </div>
+</div>
+
+<!-- 출력 라이브러리 -->
+<script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
+
+<script>
+const TEAMS = ['pink','gray','black'];
+const TEAM_NAMES = { pink:'PINK', gray:'GRAY', black:'BLACK' };
+
+let state = {
+  scores:  { pink:0, gray:0, black:0 },
+  fouls:   { pink:0, gray:0, black:0 },
+  totals:  { pink:0, gray:0, black:0 },
+  setData: { pink:[], gray:[], black:[] },
+  currentSet: 1,
+  totalSets: 3,
+  timerSec: 7*60,
+  timerMax: 7*60,
+  running: false,
+  interval: null,
+  winScore: 13,
+  freeCallScore: 10,
+  freeCallFired: false,
+  mode: 'time',          // 'time' | 'score'
+  excludedTeams: [],     // 제외된 팀 목록
+};
+
+// ── 모드 전환 ──
+function setMode(mode){
+  state.mode = mode;
+  const isScore = mode === 'score';
+
+  // 버튼 활성화
+  document.getElementById('modeTimeBtn').classList.toggle('active', !isScore);
+  document.getElementById('modeScoreBtn').classList.toggle('active', isScore);
+
+  // 타이머 영역 표시/숨김
+  document.getElementById('timerWrap').style.display = isScore ? 'none' : 'flex';
+
+  // 점수 설정 표시/숨김
+  document.getElementById('scoreSettingsWrap').style.display = isScore ? 'flex' : 'none';
+
+  // 점수 모드 → 승리점수 체크 활성화, 시간 모드 → 비활성
+  if(!isScore){
+    // 시간 모드로 전환 시 타이머 리셋
+    clearInterval(state.interval);
+    state.running = false;
+    state.timerSec = state.timerMax;
+    document.getElementById('timerToggleBtn').textContent = '▶ 시작';
+    renderTimer();
+  }
+}
+
+// ── 팀 제외 토글 ──
+function toggleExclude(team){
+  const idx = state.excludedTeams.indexOf(team);
+  const card = document.getElementById('card-' + team);
+  const btn  = document.getElementById('exclude-' + team);
+
+  if(idx === -1){
+    // 제외 — 최소 1팀은 남아야 함
+    const activeCount = TEAMS.filter(t => !state.excludedTeams.includes(t)).length;
+    if(activeCount <= 2){
+      showToast('⚠️ 최소 2팀은 경기에 참여해야 합니다.');
+      return;
+    }
+    state.excludedTeams.push(team);
+    card.classList.add('excluded');
+    btn.textContent = '✅ 복귀';
+    btn.classList.add('excluded-state');
+    showToast(`⛔ ${TEAM_NAMES[team]} 팀 경기 제외`);
+  } else {
+    // 복귀
+    state.excludedTeams.splice(idx, 1);
+    card.classList.remove('excluded');
+    btn.textContent = '⛔ 팀 제외';
+    btn.classList.remove('excluded-state');
+    showToast(`✅ ${TEAM_NAMES[team]} 팀 복귀`);
+  }
+}
+
+function updateWinScore(){
+  const v = parseInt(document.getElementById('winScoreInput').value) || 13;
+  state.winScore = Math.max(1, Math.min(99, v));
+  document.getElementById('winScoreInput').value = state.winScore;
+}
+function updateFreeCallScore(){
+  const v = parseInt(document.getElementById('freeCallInput').value) || 10;
+  state.freeCallScore = Math.max(1, Math.min(99, v));
+  document.getElementById('freeCallInput').value = state.freeCallScore;
+}
+
+// ── 핵심: 이벤트 득점 ──
+// "team"이 실점하는 상황 → 나머지 두 팀(제외 팀 제외) +1
+function eventScore(team, type){
+  // 제외된 팀 버튼은 pointer-events:none이지만 혹시 모를 방어
+  if(state.excludedTeams.includes(team)) return;
+
+  const others = TEAMS.filter(t => t !== team && !state.excludedTeams.includes(t));
+
+  if(type === 'foul'){
+    state.fouls[team]++;
+    document.getElementById('foul-' + team).textContent = state.fouls[team];
+  }
+
+  others.forEach(t => {
+    state.scores[t]++;
+    document.getElementById('score-' + t).textContent = state.scores[t];
+  });
+
+  updateLeader();
+
+  // 토스트 메시지
+  const icons = { 'attack-in':'🎯', 'attack-fail':'❌', 'foul':'🚨' };
+  const labels = { 'attack-in':'수비 실패', 'attack-fail':'공격 실패', 'foul':'파울' };
+  const o = others.map(t => TEAM_NAMES[t]).join(' · ');
+  showToast(`${icons[type]} ${TEAM_NAMES[team]} ${labels[type]} → ${o} +1점`);
+
+  // 점수 변경 후 체크
+  checkScoreEvents();
+}
+
+// 직접 점수 조정 (오입력 수정용)
+function adjustScore(team, delta){
+  state.scores[team] = Math.max(0, state.scores[team] + delta);
+  document.getElementById('score-' + team).textContent = state.scores[team];
+  updateLeader();
+  checkScoreEvents();
+}
+
+function updateLeader(){
+  const max = Math.max(...TEAMS.map(t => state.scores[t]));
+  TEAMS.forEach(t => {
+    const card = document.getElementById('card-' + t);
+    card.classList.toggle('leader', max > 0 && state.scores[t] === max);
+    card.classList.remove('winner');
+  });
+}
+
+// ── 승리·자유호명 체크 ──
+function checkScoreEvents(){
+  // 점수 모드일 때만 동작
+  if(state.mode !== 'score') return;
+
+  const scores = state.scores;
+  const activeTeams = TEAMS.filter(t => !state.excludedTeams.includes(t));
+
+  // 1. 자유호명 알림
+  if(!state.freeCallFired){
+    const maxScore = Math.max(...activeTeams.map(t => scores[t]));
+    if(maxScore >= state.freeCallScore){
+      state.freeCallFired = true;
+      const leader = activeTeams.filter(t => scores[t] === maxScore).map(t => TEAM_NAMES[t]).join('·');
+      playBeep();
+      showToast(`🔔 ${leader} ${state.freeCallScore}점 도달! 자유호명 가능 — 최하위팀 제외 버튼을 누르세요`);
+    }
+  }
+
+  // 2. 선취 승리
+  const winner = activeTeams.find(t => scores[t] >= state.winScore);
+  if(winner){
+    clearInterval(state.interval);
+    state.running = false;
+    playBeep();
+    openSetWinModal(winner);
+  }
+}
+
+function openSetWinModal(winner){
+  const isLast = state.currentSet >= state.totalSets;
+  document.getElementById('setWinTitle').textContent =
+    `🎉 ${TEAM_NAMES[winner]} 세트 승리!`;
+  document.getElementById('setWinDesc').textContent =
+    `${state.currentSet}세트 — ${state.winScore}점 선취 달성`;
+  document.getElementById('setWinConfirmBtn').textContent = isLast ? '경기 종료' : '다음 세트 시작';
+
+  TEAMS.forEach(t => {
+    document.getElementById('sw-'+t).textContent = state.scores[t];
+  });
+  const sorted = [...TEAMS].sort((a,b) => state.scores[b]-state.scores[a]);
+  const ranks = ['🥇 1위','🥈 2위','🥉 3위'];
+  TEAMS.forEach(t => {
+    document.getElementById('swr-'+t).textContent = ranks[sorted.indexOf(t)];
+  });
+
+  // 승리 팀 카드 반짝
+  document.getElementById('card-'+winner).classList.add('winner');
+  document.getElementById('setWinModal').classList.add('show');
+}
+
+function confirmSetWin(){
+  closeModal('setWinModal');
+  const isLast = state.currentSet >= state.totalSets;
+  TEAMS.forEach(t => {
+    state.totals[t] += state.scores[t];
+    state.setData[t].push(state.scores[t]);
+  });
+  renderSetHistory();
+
+  if(isLast){ openGameModal(); return; }
+
+  state.currentSet++;
+  state.freeCallFired = false;
+  state.excludedTeams = [];
+  TEAMS.forEach(t => {
+    state.scores[t] = 0; state.fouls[t] = 0;
+    document.getElementById('score-'+t).textContent = '0';
+    document.getElementById('foul-'+t).textContent = '0';
+    document.getElementById('card-'+t).removeAttribute('data-freecall');
+    document.getElementById('card-'+t).classList.remove('winner','excluded');
+    document.getElementById('exclude-'+t).textContent = '⛔ 팀 제외';
+    document.getElementById('exclude-'+t).classList.remove('excluded-state');
+  });
+  resetTimer(); renderSetDots(); renderSetLabel(); updateLeader();
+}
+
+// ── TOAST ──
+let toastTimer = null;
+function showToast(msg){
+  const el = document.getElementById('toast');
+  el.innerHTML = msg;
+  el.classList.add('show');
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(()=> el.classList.remove('show'), 2200);
+}
+
+// ── TIMER ──
+function pad(n){ return String(n).padStart(2,'0'); }
+function renderTimer(){
+  const m = Math.floor(state.timerSec/60), s = state.timerSec%60;
+  const el = document.getElementById('timerDisplay');
+  el.textContent = pad(m)+':'+pad(s);
+  el.classList.toggle('danger', state.timerSec <= 30 && state.timerSec > 0);
+  el.classList.toggle('paused', !state.running && state.timerSec < state.timerMax);
+}
+function toggleTimer(){
+  if(state.timerSec === 0) return;
+  state.running = !state.running;
+  document.getElementById('timerToggleBtn').textContent = state.running ? '⏸ 일시정지' : '▶ 재개';
+  if(state.running){
+    state.interval = setInterval(()=>{
+      if(state.timerSec > 0){ state.timerSec--; renderTimer(); if(state.timerSec===0) timeUp(); }
+    },1000);
+  } else { clearInterval(state.interval); }
+}
+function timeUp(){
+  clearInterval(state.interval); state.running=false;
+  document.getElementById('timerToggleBtn').textContent='▶ 시작';
+  playBeep(); openSetModal(true);
+}
+function resetTimer(){
+  clearInterval(state.interval); state.running=false;
+  state.timerSec=state.timerMax;
+  document.getElementById('timerToggleBtn').textContent='▶ 시작';
+  renderTimer();
+}
+function setPreset(min, btn){
+  clearInterval(state.interval); state.running=false;
+  state.timerMax=min*60; state.timerSec=min*60;
+  document.getElementById('timerToggleBtn').textContent='▶ 시작';
+  document.querySelectorAll('.preset-btn').forEach(b=>b.classList.remove('on'));
+  if(btn) btn.classList.add('on');
+  renderTimer();
+}
+function setCustom(){
+  const v=parseInt(document.getElementById('customMin').value)||7;
+  setPreset(v, null);
+  document.getElementById('customMin').value=v;
+}
+function playBeep(){
+  try{
+    const ctx=new(window.AudioContext||window.webkitAudioContext)();
+    [0,0.3,0.6].forEach(t=>{
+      const o=ctx.createOscillator(), g=ctx.createGain();
+      o.connect(g); g.connect(ctx.destination);
+      o.frequency.value=880;
+      g.gain.setValueAtTime(0.4,ctx.currentTime+t);
+      g.gain.exponentialRampToValueAtTime(0.001,ctx.currentTime+t+0.25);
+      o.start(ctx.currentTime+t); o.stop(ctx.currentTime+t+0.25);
+    });
+  }catch(e){}
+}
+
+// ── SETS ──
+function updateTotalSets(){
+  const v=parseInt(document.getElementById('totalSetsInput').value)||3;
+  state.totalSets=Math.max(1,Math.min(9,v));
+  document.getElementById('totalSetsInput').value=state.totalSets;
+  renderSetDots(); renderSetLabel();
+}
+function renderSetDots(){
+  const c=document.getElementById('setDots'); c.innerHTML='';
+  for(let i=1;i<=state.totalSets;i++){
+    const d=document.createElement('div');
+    d.className='set-dot'+(i<state.currentSet?' done':i===state.currentSet?' active':'');
+    c.appendChild(d);
+  }
+}
+function renderSetLabel(){
+  document.getElementById('setLabel').textContent=state.currentSet+' / '+state.totalSets;
+}
+function endSet(){ openSetModal(false); }
+
+function openSetModal(isTimeUp){
+  const isLast=state.currentSet>=state.totalSets;
+  document.getElementById('modalTitle').textContent=
+    isTimeUp?`⏱ ${state.currentSet}세트 시간 종료!`:`${state.currentSet}세트 종료`;
+  document.getElementById('modalConfirmBtn').textContent=isLast?'경기 종료':'다음 세트 시작';
+  TEAMS.forEach(t=>{ document.getElementById('m-'+t).textContent=state.scores[t]; });
+  const sorted=[...TEAMS].sort((a,b)=>state.scores[b]-state.scores[a]);
+  const ranks=['🥇 1위','🥈 2위','🥉 3위'];
+  TEAMS.forEach(t=>{ document.getElementById('mr-'+t).textContent=ranks[sorted.indexOf(t)]; });
+  document.getElementById('setModal').classList.add('show');
+}
+
+function confirmSetEnd(){
+  closeModal('setModal');
+  const isLast=state.currentSet>=state.totalSets;
+  TEAMS.forEach(t=>{ state.totals[t]+=state.scores[t]; state.setData[t].push(state.scores[t]); });
+  renderSetHistory();
+  if(isLast){ openGameModal(); return; }
+  state.currentSet++;
+  TEAMS.forEach(t=>{
+    state.scores[t]=0; state.fouls[t]=0;
+    document.getElementById('score-'+t).textContent='0';
+    document.getElementById('foul-'+t).textContent='0';
+  });
+  resetTimer(); renderSetDots(); renderSetLabel(); updateLeader();
+}
+
+function renderSetHistory(){
+  TEAMS.forEach(t=>{
+    const el=document.getElementById('history-'+t); el.innerHTML='';
+    state.setData[t].forEach((v,i)=>{
+      const maxV=Math.max(...TEAMS.map(tt=>state.setData[tt][i]??0));
+      const chip=document.createElement('div');
+      chip.className='set-chip'+(v===maxV&&v>0?' win':'');
+      chip.textContent=`S${i+1}:${v}`;
+      el.appendChild(chip);
+    });
+  });
+}
+
+function openGameModal(){
+  TEAMS.forEach(t=>{ document.getElementById('gm-'+t).textContent=state.totals[t]; });
+  const sorted=[...TEAMS].sort((a,b)=>state.totals[b]-state.totals[a]);
+  const ranks=['🥇 최종 1위','🥈 최종 2위','🥉 최종 3위'];
+  TEAMS.forEach(t=>{ document.getElementById('gr-'+t).textContent=ranks[sorted.indexOf(t)]; });
+  document.getElementById('card-'+sorted[0]).classList.add('winner');
+
+  // 세트별 결과 테이블 렌더링
+  const numSets = state.setData.pink.length;
+  let html = `<table style="width:100%;border-collapse:collapse;font-size:0.78rem;color:#ccc;">
+    <thead>
+      <tr style="background:#2a2a2a;">
+        <th style="padding:5px 8px;text-align:left;border:1px solid #444;">구분</th>`;
+  for(let i=0;i<numSets;i++) html += `<th style="padding:5px 8px;border:1px solid #444;">S${i+1}</th>`;
+  html += `<th style="padding:5px 8px;border:1px solid #444;color:var(--accent);">합계</th></tr></thead><tbody>`;
+
+  const teamColors = { pink:'#E83E8C', gray:'#adb5bd', black:'#aaa' };
+  TEAMS.forEach(t => {
+    html += `<tr>
+      <td style="padding:5px 8px;border:1px solid #444;font-weight:700;color:${teamColors[t]};">${TEAM_NAMES[t]}</td>`;
+    state.setData[t].forEach((v,i) => {
+      const maxV = Math.max(...TEAMS.map(tt => state.setData[tt][i]??0));
+      const isWin = v === maxV && v > 0;
+      html += `<td style="padding:5px 8px;border:1px solid #444;text-align:center;${isWin?'color:var(--accent);font-weight:700;':''}">${v}</td>`;
+    });
+    html += `<td style="padding:5px 8px;border:1px solid #444;text-align:center;font-weight:700;color:var(--accent);">${state.totals[t]}</td>`;
+    html += `</tr>`;
+  });
+  html += `</tbody></table>`;
+  document.getElementById('resultTableWrap').innerHTML = html;
+
+  document.getElementById('gameModal').classList.add('show');
+}
+
+function closeModal(id){ document.getElementById(id).classList.remove('show'); }
+
+// ── 결과 출력 ──
+function buildResultData(){
+  const numSets = state.setData.pink.length;
+  const sorted = [...TEAMS].sort((a,b) => state.totals[b]-state.totals[a]);
+  const ranks = ['1위','2위','3위'];
+  const rows = TEAMS.map(t => {
+    const row = { '팀': TEAM_NAMES[t] };
+    state.setData[t].forEach((v,i) => { row[`S${i+1}세트`] = v; });
+    row['합계'] = state.totals[t];
+    row['순위'] = ranks[sorted.indexOf(t)];
+    return row;
+  });
+  return rows;
+}
+
+// ── 내보내기 ──
+function exportExcel(){
+  try {
+    const data = buildResultData();
+    const ws = XLSX.utils.json_to_sheet(data);
+    ws['!cols'] = Object.keys(data[0]).map(() => ({ wch: 10 }));
+    const wb = XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(wb, ws, '킨볼 결과');
+    XLSX.writeFile(wb, `킨볼_경기결과_${new Date().toLocaleDateString('ko-KR').replace(/\./g,'').replace(/ /g,'')}.xlsx`);
+    showToast('📊 엑셀 파일 저장 완료!');
+  } catch(e){ showToast('❌ 엑셀 저장 실패: '+e.message); }
+}
+
+function exportPDF(){
+  const el = document.getElementById('gameModal').querySelector('.modal');
+  html2canvas(el, { backgroundColor:'#1a1a1a', scale:2 }).then(canvas => {
+    const imgData = canvas.toDataURL('image/png');
+    // PDF는 간단히 새 창에서 인쇄 다이얼로그로 처리
+    const win = window.open('','_blank');
+    win.document.write(`
+      <html><head><title>킨볼 경기 결과</title>
+      <style>body{margin:0;display:flex;justify-content:center;align-items:flex-start;background:#fff;}
+      img{max-width:100%;}</style></head>
+      <body onload="setTimeout(()=>window.print(),400)">
+      <img src="${imgData}"></body></html>`);
+    win.document.close();
+    showToast('📄 PDF 인쇄 창을 열었습니다!');
+  }).catch(()=>showToast('❌ PDF 생성 실패'));
+}
+
+function exportImage(){
+  const el = document.getElementById('gameModal').querySelector('.modal');
+  html2canvas(el, { backgroundColor:'#1a1a1a', scale:2 }).then(canvas => {
+    const link = document.createElement('a');
+    link.download = `킨볼_경기결과_${new Date().toLocaleDateString('ko-KR').replace(/\./g,'').replace(/ /g,'')}.png`;
+    link.href = canvas.toDataURL('image/png');
+    link.click();
+    showToast('🖼️ 이미지 저장 완료!');
+  }).catch(()=>showToast('❌ 이미지 저장 실패'));
+}
+
+// ── 초기화 ──
+function confirmReset(){
+  if(confirm('모든 점수와 세트 기록을 초기화할까요?')) fullReset();
+}
+function fullReset(){
+  closeModal('gameModal'); closeModal('setModal');
+  clearInterval(state.interval);
+  state.scores={pink:0,gray:0,black:0};
+  state.fouls={pink:0,gray:0,black:0};
+  state.totals={pink:0,gray:0,black:0};
+  state.setData={pink:[],gray:[],black:[]};
+  state.currentSet=1; state.running=false; state.timerSec=state.timerMax;
+  state.freeCallFired=false;
+  state.excludedTeams=[];
+  TEAMS.forEach(t=>{
+    document.getElementById('score-'+t).textContent='0';
+    document.getElementById('foul-'+t).textContent='0';
+    document.getElementById('history-'+t).innerHTML='';
+    document.getElementById('card-'+t).classList.remove('leader','winner','excluded');
+    document.getElementById('card-'+t).removeAttribute('data-freecall');
+    document.getElementById('exclude-'+t).textContent='⛔ 팀 제외';
+    document.getElementById('exclude-'+t).classList.remove('excluded-state');
+  });
+  document.getElementById('timerToggleBtn').textContent='▶ 시작';
+  renderTimer(); renderSetDots(); renderSetLabel();
+}
+
+// INIT
+renderTimer(); renderSetDots(); renderSetLabel();
+</script>
+</body>
+</html>
