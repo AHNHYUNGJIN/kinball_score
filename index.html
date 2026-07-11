@@ -804,6 +804,14 @@ let state = {
   fouls:   { pink:0, gray:0, black:0 },
   totals:  { pink:0, gray:0, black:0 },
   setData: { pink:[], gray:[], black:[] },
+  // 이벤트 로그: { set, team, type, time } 형식으로 매 득점 기록
+  eventLog: [],
+  // 유형별 누적 카운트 { pink: {attackIn:0, attackFail:0, foul:0}, ... }
+  eventCount: {
+    pink:  { attackIn:0, attackFail:0, foul:0 },
+    gray:  { attackIn:0, attackFail:0, foul:0 },
+    black: { attackIn:0, attackFail:0, foul:0 },
+  },
   currentSet: 1,
   totalSets: 3,
   timerSec: 7*60,
@@ -813,8 +821,8 @@ let state = {
   winScore: 13,
   freeCallScore: 10,
   freeCallFired: false,
-  mode: 'time',          // 'time' | 'score'
-  excludedTeams: [],     // 제외된 팀 목록
+  mode: 'time',
+  excludedTeams: [],
 };
 
 // ── 모드 전환 ──
@@ -883,9 +891,7 @@ function updateFreeCallScore(){
 }
 
 // ── 핵심: 이벤트 득점 ──
-// "team"이 실점하는 상황 → 나머지 두 팀(제외 팀 제외) +1
 function eventScore(team, type){
-  // 제외된 팀 버튼은 pointer-events:none이지만 혹시 모를 방어
   if(state.excludedTeams.includes(team)) return;
 
   const others = TEAMS.filter(t => t !== team && !state.excludedTeams.includes(t));
@@ -900,15 +906,24 @@ function eventScore(team, type){
     document.getElementById('score-' + t).textContent = state.scores[t];
   });
 
+  // 이벤트 로그 기록
+  const keyMap = { 'attack-in':'attackIn', 'attack-fail':'attackFail', 'foul':'foul' };
+  state.eventCount[team][keyMap[type]]++;
+  const elapsed = state.timerMax - state.timerSec;
+  state.eventLog.push({
+    set: state.currentSet,
+    team: TEAM_NAMES[team],
+    type,
+    time: state.mode==='time' ? `${Math.floor(elapsed/60)}:${String(elapsed%60).padStart(2,'0')}` : '-',
+  });
+
   updateLeader();
 
-  // 토스트 메시지
-  const icons = { 'attack-in':'🎯', 'attack-fail':'❌', 'foul':'🚨' };
+  const icons  = { 'attack-in':'🎯', 'attack-fail':'❌', 'foul':'🚨' };
   const labels = { 'attack-in':'수비 실패', 'attack-fail':'공격 실패', 'foul':'파울' };
   const o = others.map(t => TEAM_NAMES[t]).join(' · ');
   showToast(`${icons[type]} ${TEAM_NAMES[team]} ${labels[type]} → ${o} +1점`);
 
-  // 점수 변경 후 체크
   checkScoreEvents();
 }
 
@@ -920,6 +935,7 @@ function adjustScore(team, delta){
   checkScoreEvents();
 }
 
+// 리더 표시
 function updateLeader(){
   const max = Math.max(...TEAMS.map(t => state.scores[t]));
   TEAMS.forEach(t => {
@@ -1172,57 +1188,99 @@ function closeModal(id){ document.getElementById(id).classList.remove('show'); }
 // ── 결과 출력 ──
 function buildResultData(){
   const numSets = state.setData.pink.length;
-  const sorted = [...TEAMS].sort((a,b) => state.totals[b]-state.totals[a]);
+  const sorted = [...TEAMS].sort((a,b)=>state.totals[b]-state.totals[a]);
   const ranks = ['1위','2위','3위'];
-  const rows = TEAMS.map(t => {
+
+  // ① 시트1: 세트별 점수 요약
+  const summary = TEAMS.map(t => {
     const row = { '팀': TEAM_NAMES[t] };
-    state.setData[t].forEach((v,i) => { row[`S${i+1}세트`] = v; });
-    row['합계'] = state.totals[t];
+    state.setData[t].forEach((v,i)=>{ row[`${i+1}세트`]=v; });
+    row['총점'] = state.totals[t];
     row['순위'] = ranks[sorted.indexOf(t)];
     return row;
   });
-  return rows;
+
+  // ② 시트2: 팀별 이벤트 분석
+  const analysis = TEAMS.map(t => {
+    const c = state.eventCount[t];
+    const total = c.attackIn + c.attackFail + c.foul;
+    return {
+      '팀': TEAM_NAMES[t],
+      '수비실패(공격당함)': c.attackIn,
+      '공격실패': c.attackFail,
+      '파울': c.foul,
+      '총실점이벤트': total,
+      '파울비율(%)': total>0 ? Math.round(c.foul/total*100)+'%' : '0%',
+      '총점': state.totals[t],
+      '순위': ranks[sorted.indexOf(t)],
+    };
+  });
+
+  // ③ 시트3: 이벤트 로그 (타임라인)
+  const typeLabel = { 'attack-in':'수비실패', 'attack-fail':'공격실패', 'foul':'파울' };
+  const log = state.eventLog.map((e,i)=>({
+    '번호': i+1,
+    '세트': e.set+'세트',
+    '팀': e.team,
+    '이벤트유형': typeLabel[e.type]||e.type,
+    '경과시간': e.time,
+  }));
+
+  return { summary, analysis, log };
 }
 
-// ── 내보내기 ──
 function exportExcel(){
   try {
-    const data = buildResultData();
-    const ws = XLSX.utils.json_to_sheet(data);
-    ws['!cols'] = Object.keys(data[0]).map(() => ({ wch: 10 }));
+    const { summary, analysis, log } = buildResultData();
     const wb = XLSX.utils.book_new();
-    XLSX.utils.book_append_sheet(wb, ws, '킨볼 결과');
-    XLSX.writeFile(wb, `킨볼_경기결과_${new Date().toLocaleDateString('ko-KR').replace(/\./g,'').replace(/ /g,'')}.xlsx`);
-    showToast('📊 엑셀 파일 저장 완료!');
-  } catch(e){ showToast('❌ 엑셀 저장 실패: '+e.message); }
-}
 
-function exportPDF(){
-  const el = document.getElementById('gameModal').querySelector('.modal');
-  html2canvas(el, { backgroundColor:'#1a1a1a', scale:2 }).then(canvas => {
-    const imgData = canvas.toDataURL('image/png');
-    // PDF는 간단히 새 창에서 인쇄 다이얼로그로 처리
-    const win = window.open('','_blank');
-    win.document.write(`
-      <html><head><title>킨볼 경기 결과</title>
-      <style>body{margin:0;display:flex;justify-content:center;align-items:flex-start;background:#fff;}
-      img{max-width:100%;}</style></head>
-      <body onload="setTimeout(()=>window.print(),400)">
-      <img src="${imgData}"></body></html>`);
-    win.document.close();
-    showToast('📄 PDF 인쇄 창을 열었습니다!');
-  }).catch(()=>showToast('❌ PDF 생성 실패'));
+    const ws1 = XLSX.utils.json_to_sheet(summary);
+    ws1['!cols'] = Object.keys(summary[0]).map(()=>({wch:12}));
+    XLSX.utils.book_append_sheet(wb, ws1, '세트별점수');
+
+    const ws2 = XLSX.utils.json_to_sheet(analysis);
+    ws2['!cols'] = Object.keys(analysis[0]).map(()=>({wch:16}));
+    XLSX.utils.book_append_sheet(wb, ws2, '팀별이벤트분석');
+
+    if(log.length>0){
+      const ws3 = XLSX.utils.json_to_sheet(log);
+      ws3['!cols'] = Object.keys(log[0]).map(()=>({wch:14}));
+      XLSX.utils.book_append_sheet(wb, ws3, '이벤트로그');
+    }
+
+    const fname = `킨볼_경기결과_${new Date().toLocaleDateString('ko-KR').replace(/[\s.]/g,'')}.xlsx`;
+    XLSX.writeFile(wb, fname);
+    showToast('📊 엑셀 저장 완료! (3개 시트)');
+  } catch(e){ showToast('❌ 엑셀 저장 실패: '+e.message); }
 }
 
 function exportImage(){
   const el = document.getElementById('gameModal').querySelector('.modal');
   html2canvas(el, { backgroundColor:'#1a1a1a', scale:2 }).then(canvas => {
     const link = document.createElement('a');
-    link.download = `킨볼_경기결과_${new Date().toLocaleDateString('ko-KR').replace(/\./g,'').replace(/ /g,'')}.png`;
+    link.download = `킨볼_경기결과_${new Date().toLocaleDateString('ko-KR').replace(/[\s.]/g,'')}.png`;
     link.href = canvas.toDataURL('image/png');
     link.click();
     showToast('🖼️ 이미지 저장 완료!');
-  }).catch(()=>showToast('❌ 이미지 저장 실패'));
+  }).catch(e => showToast('❌ 이미지 저장 실패: '+e.message));
+}
+
+function exportPDF(){
+  const el = document.getElementById('gameModal').querySelector('.modal');
+  html2canvas(el, { backgroundColor:'#1a1a1a', scale:2 }).then(canvas => {
+    const imgData = canvas.toDataURL('image/png');
+    const win = window.open('', '_blank');
+    if(!win){ showToast('❌ 팝업 차단 해제 후 다시 시도해 주세요.'); return; }
+    win.document.write(`<!DOCTYPE html><html><head><title>킨볼 경기 결과</title>
+    <style>
+      @page{margin:10mm;}
+      body{margin:0;background:#fff;display:flex;justify-content:center;}
+      img{width:100%;max-width:700px;}
+    </style></head>
+    <body><img src="${imgData}" onload="window.print();"></body></html>`);
+    win.document.close();
+    showToast('📄 인쇄 창 열림 → PDF로 저장하세요!');
+  }).catch(e => showToast('❌ PDF 생성 실패: '+e.message));
 }
 
 // ── 초기화 ──
@@ -1236,6 +1294,12 @@ function fullReset(){
   state.fouls={pink:0,gray:0,black:0};
   state.totals={pink:0,gray:0,black:0};
   state.setData={pink:[],gray:[],black:[]};
+  state.eventLog=[];
+  state.eventCount={
+    pink:{attackIn:0,attackFail:0,foul:0},
+    gray:{attackIn:0,attackFail:0,foul:0},
+    black:{attackIn:0,attackFail:0,foul:0},
+  };
   state.currentSet=1; state.running=false; state.timerSec=state.timerMax;
   state.freeCallFired=false;
   state.excludedTeams=[];
